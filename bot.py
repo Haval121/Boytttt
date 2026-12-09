@@ -9,11 +9,13 @@ BOT_TOKEN = "9035107363:AAFvh1xTI7HtziNs6HR3XycoHUYwniX8QtE"
 
 GROUP_ID = -1005657175548
 GROUP_LINK = "https://t.me/+RR1IUYyJ7kMwMWZi"
-SOURCE_CHANNEL = "ksjjakskan"
-MAX_VIDEOS = 30
+ADMIN_ID = 8734106005
 AUTO_DELETE_SECONDS = 30
 
 app = Client("group_protected_bot", api_id=API_ID, api_hash=API_HASH, bot_token=BOT_TOKEN)
+
+# لیستی ڤیدیۆکان کە لەلایەن ADMIN_ID (8734106005) دەنێردرێن
+stored_videos: list[dict] = []
 
 
 def get_share_url() -> str:
@@ -46,17 +48,6 @@ def get_video_nav_keyboard(index: int, total: int):
     ])
 
 
-async def fetch_channel_videos(client: Client, limit: int = MAX_VIDEOS):
-    videos = []
-    async for msg in client.get_chat_history(SOURCE_CHANNEL, limit=100):
-        if msg.video:
-            videos.append(msg)
-            if len(videos) >= limit:
-                break
-    videos.reverse()
-    return videos
-
-
 async def auto_delete_messages(client: Client, chat_id: int, message_ids: list[int], delay: int = AUTO_DELETE_SECONDS):
     await asyncio.sleep(delay)
     try:
@@ -66,18 +57,17 @@ async def auto_delete_messages(client: Client, chat_id: int, message_ids: list[i
 
 
 async def send_video_slide(client: Client, chat_id: int, index: int = 0, edit_msg=None):
-    videos = await fetch_channel_videos(client, MAX_VIDEOS)
-    if not videos:
+    if not stored_videos:
         await client.send_message(
             chat_id=chat_id,
-            text="<b>هیچ ڤیدیۆیەک نەدۆزرایەوە.</b>",
+            text="<b>هێشتا هیچ ڤیدیۆیەک دانەنراوە.</b>",
             protect_content=True
         )
         return
 
-    total = len(videos)
+    total = len(stored_videos)
     safe_index = index % total
-    target_msg = videos[safe_index]
+    target_video = stored_videos[safe_index]
     keyboard = get_video_nav_keyboard(safe_index, total)
 
     if edit_msg is not None:
@@ -88,8 +78,8 @@ async def send_video_slide(client: Client, chat_id: int, index: int = 0, edit_ms
 
     sent_video = await client.send_video(
         chat_id=chat_id,
-        video=target_msg.video.file_id,
-        caption=f"<b>{safe_index + 1} / {total}</b>",
+        video=target_video["file_id"],
+        caption=target_video["caption"] or f"<b>{safe_index + 1} / {total}</b>",
         reply_markup=keyboard,
         protect_content=True
     )
@@ -166,14 +156,27 @@ async def start_cmd(client, message):
 
 @app.on_message(filters.private & ~filters.command("start"))
 async def handle_private_content(client, message):
+    user_id = message.from_user.id if message.from_user else None
+
     if message.video:
-        sent = await client.send_video(
-            chat_id=message.chat.id,
-            video=message.video.file_id,
-            caption=message.caption or "",
-            protect_content=True
-        )
-        asyncio.create_task(auto_delete_messages(client, message.chat.id, [sent.id], AUTO_DELETE_SECONDS))
+        if user_id == ADMIN_ID:
+            stored_videos.append({
+                "file_id": message.video.file_id,
+                "caption": message.caption or f"<b>{len(stored_videos) + 1}</b>"
+            })
+            await client.send_message(
+                chat_id=message.chat.id,
+                text=f"<b>✅ ڤیدیۆ زیاد کرا (کۆی گشتی: {len(stored_videos)}).</b>",
+                protect_content=True
+            )
+        else:
+            sent = await client.send_video(
+                chat_id=message.chat.id,
+                video=message.video.file_id,
+                caption=message.caption or "",
+                protect_content=True
+            )
+            asyncio.create_task(auto_delete_messages(client, message.chat.id, [sent.id], AUTO_DELETE_SECONDS))
     else:
         await message.copy(
             chat_id=message.chat.id,
@@ -182,3 +185,4 @@ async def handle_private_content(client, message):
 
 
 app.run()
+                                
