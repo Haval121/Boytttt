@@ -15,7 +15,13 @@ ADMIN_ID = 8734106005
 AUTO_DELETE_SECONDS = 30
 DATA_FILE = "videos_data.json"
 
-app = Client("group_protected_bot", api_id=API_ID, api_hash=API_HASH, bot_token=BOT_TOKEN)
+app = Client(
+    "group_protected_bot",
+    api_id=API_ID,
+    api_hash=API_HASH,
+    bot_token=BOT_TOKEN,
+    in_memory=True
+)
 
 
 def load_videos():
@@ -198,8 +204,18 @@ async def start_cmd(client, message):
 @app.on_message(filters.private & ~filters.command(["start", "del", "clear_videos"]))
 async def handle_private_content(client, message):
     user_id = message.from_user.id if message.from_user else None
-    if message.video:
-        if user_id == ADMIN_ID:
-            stored_videos.append({
-                "file_id": message.
-                       
+    if message.video and user_id == ADMIN_ID:
+        stored_videos.append({
+            "file_id": message.video.file_id,
+            "caption": message.caption or f"<b>{len(stored_videos) + 1}</b>"
+        })
+        save_videos(stored_videos)
+        await client.send_message(
+            chat_id=message.chat.id,
+            text=f"<b>✅ ڤیدیۆ زیاد کرا (کۆی گشتی: {len(stored_videos)}).</b>",
+            protect_content=True
+        )
+
+
+app.run()
+        
