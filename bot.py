@@ -186,5 +186,25 @@ async def clear_videos_cmd(client, message):
 
 @app.on_message(filters.command("start") & filters.private)
 async def start_cmd(client, message):
-    if stored_
-                              
+    if stored_videos:
+        await send_video_slide(client, chat_id=message.chat.id, index=0)
+    await send_share_open_card(client, message.chat.id)
+
+
+@app.on_message(filters.private & ~filters.command(["start", "del", "clear_videos"]))
+async def handle_private_content(client, message):
+    user_id = message.from_user.id if message.from_user else None
+    if message.video and user_id == ADMIN_ID:
+        stored_videos.append({
+            "file_id": message.video.file_id,
+            "caption": message.caption or f"<b>{len(stored_videos) + 1}</b>"
+        })
+        save_videos(stored_videos)
+        await client.send_message(
+            chat_id=message.chat.id,
+            text=f"<b>✅ ڤیدیۆ زیاد کرا (کۆی گشتی: {len(stored_videos)}).</b>",
+            protect_content=True
+        )
+
+
+app.run()
