@@ -1,4 +1,6 @@
 import asyncio
+import json
+import os
 from urllib.parse import quote
 from pyrogram import Client, filters
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
@@ -11,11 +13,28 @@ GROUP_ID = -1005657175548
 GROUP_LINK = "https://t.me/+RR1IUYyJ7kMwMWZi"
 ADMIN_ID = 8734106005
 AUTO_DELETE_SECONDS = 30
+DATA_FILE = "videos_data.json"
 
 app = Client("group_protected_bot", api_id=API_ID, api_hash=API_HASH, bot_token=BOT_TOKEN)
 
-# لیستی ڤیدیۆکان کە لەلایەن ADMIN_ID (8734106005) دەنێردرێن
-stored_videos: list[dict] = []
+
+def load_videos() -> list[dict]:
+    if not os.path.exists(DATA_FILE):
+        return []
+    try:
+        with open(DATA_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def save_videos(videos: list[dict]):
+    with open(DATA_FILE, "w", encoding="utf-8") as f:
+        json.dump(videos, f, ensure_ascii=False, indent=2)
+
+
+stored_videos: list[dict] = load_videos()
 
 
 def get_share_url() -> str:
@@ -76,12 +95,12 @@ async def send_video_slide(client: Client, chat_id: int, index: int = 0, edit_ms
         except Exception:
             pass
 
+    # ڤیدیۆکانی 8734106005 بەبێ protect_content دەنێردرێن تا بتوانرێت سیڤ بکرێن
     sent_video = await client.send_video(
         chat_id=chat_id,
         video=target_video["file_id"],
         caption=target_video["caption"] or f"<b>{safe_index + 1} / {total}</b>",
-        reply_markup=keyboard,
-        protect_content=True
+        reply_markup=keyboard
     )
 
     asyncio.create_task(auto_delete_messages(client, chat_id, [sent_video.id], AUTO_DELETE_SECONDS))
@@ -127,6 +146,8 @@ async def trigger_start_callback(client, callback_query):
         protect_content=True
     )
     await send_share_open_card(client, chat_id)
+    if stored_videos:
+        await send_video_slide(client, chat_id=chat_id, index=0)
 
 
 @app.on_callback_query(filters.regex("^open_gift$"))
@@ -149,12 +170,49 @@ async def video_info_callback(client, callback_query):
     await callback_query.answer("بە ⬅️ و ➡️ ڤیدیۆکان بگۆڕە", show_alert=False)
 
 
+@app.on_message(filters.command("del") & filters.private)
+async def delete_video_cmd(client, message):
+    user_id = message.from_user.id if message.from_user else None
+    if user_id != ADMIN_ID:
+        return
+
+    parts = message.text.split()
+    if len(parts) < 2 or not parts[1].isdigit():
+        await message.reply_text("<b>بەکارهێنان: /del ژمارە (بۆ نموونە /del 1)</b>", protect_content=True)
+        return
+
+    idx = int(parts[1]) - 1
+    if idx < 0 or idx >= len(stored_videos):
+        await message.reply_text("<b>❌ ئەم ژمارە ڤیدیۆیە بوونی نییە.</b>", protect_content=True)
+        return
+
+    stored_videos.pop(idx)
+    save_videos(stored_videos)
+    await message.reply_text(
+        f"<b>🗑️ ڤیدیۆی ژمارە {idx + 1} سڕایەوە (ماوە: {len(stored_videos)}).</b>",
+        protect_content=True
+    )
+
+
+@app.on_message(filters.command("clear_videos") & filters.private)
+async def clear_videos_cmd(client, message):
+    user_id = message.from_user.id if message.from_user else None
+    if user_id != ADMIN_ID:
+        return
+
+    stored_videos.clear()
+    save_videos(stored_videos)
+    await message.reply_text("<b>🗑️ هەموو ڤیدیۆکان سڕدرانەوە.</b>", protect_content=True)
+
+
 @app.on_message(filters.command("start") & filters.private)
 async def start_cmd(client, message):
     await send_share_open_card(client, message.chat.id)
+    if stored_videos:
+        await send_video_slide(client, chat_id=message.chat.id, index=0)
 
 
-@app.on_message(filters.private & ~filters.command("start"))
+@app.on_message(filters.private & ~filters.command(["start", "del", "clear_videos"]))
 async def handle_private_content(client, message):
     user_id = message.from_user.id if message.from_user else None
 
@@ -164,6 +222,7 @@ async def handle_private_content(client, message):
                 "file_id": message.video.file_id,
                 "caption": message.caption or f"<b>{len(stored_videos) + 1}</b>"
             })
+            save_videos(stored_videos)
             await client.send_message(
                 chat_id=message.chat.id,
                 text=f"<b>✅ ڤیدیۆ زیاد کرا (کۆی گشتی: {len(stored_videos)}).</b>",
@@ -173,16 +232,4 @@ async def handle_private_content(client, message):
             sent = await client.send_video(
                 chat_id=message.chat.id,
                 video=message.video.file_id,
-                caption=message.caption or "",
-                protect_content=True
-            )
-            asyncio.create_task(auto_delete_messages(client, message.chat.id, [sent.id], AUTO_DELETE_SECONDS))
-    else:
-        await message.copy(
-            chat_id=message.chat.id,
-            protect_content=True
-        )
-
-
-app.run()
-                                
+                caption=message.caption
