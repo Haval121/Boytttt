@@ -13,6 +13,7 @@ GROUP_ID = -1005657175548
 GROUP_LINK = "https://t.me/+RR1IUYyJ7kMwMWZi"
 ADMIN_ID = 8734106005
 AUTO_DELETE_SECONDS = 30
+NAV_DELAY_SECONDS = 7
 DATA_FILE = "videos_data.json"
 
 app = Client(
@@ -61,16 +62,19 @@ def get_share_open_keyboard():
     ])
 
 
-def get_video_nav_keyboard(index, total):
+def get_video_nav_keyboard(index, total, include_share=False):
     prev_idx = (index - 1) % total
     next_idx = (index + 1) % total
-    return InlineKeyboardMarkup([
+    rows = [
         [
             InlineKeyboardButton("⬅️", callback_data=f"vid_{prev_idx}"),
             InlineKeyboardButton(f"{index + 1} / {total}", callback_data="vid_info"),
             InlineKeyboardButton("➡️", callback_data=f"vid_{next_idx}")
         ]
-    ])
+    ]
+    if include_share:
+        rows.append([InlineKeyboardButton("SHARE GROUP", url=get_share_url())])
+    return InlineKeyboardMarkup(rows)
 
 
 async def auto_delete_messages(client, chat_id, message_ids, delay=AUTO_DELETE_SECONDS):
@@ -81,7 +85,7 @@ async def auto_delete_messages(client, chat_id, message_ids, delay=AUTO_DELETE_S
         pass
 
 
-async def send_video_slide(client, chat_id, index=0, edit_msg=None):
+async def send_video_slide(client, chat_id, index=0, edit_msg=None, include_share=False):
     if not stored_videos:
         await client.send_message(
             chat_id=chat_id,
@@ -93,7 +97,7 @@ async def send_video_slide(client, chat_id, index=0, edit_msg=None):
     total = len(stored_videos)
     safe_index = index % total
     target_video = stored_videos[safe_index]
-    keyboard = get_video_nav_keyboard(safe_index, total)
+    keyboard = get_video_nav_keyboard(safe_index, total, include_share=include_share)
 
     if edit_msg is not None:
         try:
@@ -101,10 +105,14 @@ async def send_video_slide(client, chat_id, index=0, edit_msg=None):
         except Exception:
             pass
 
+    caption_text = target_video["caption"] or f"<b>{safe_index + 1} / {total}</b>"
+    if include_share:
+        caption_text = f"{caption_text}\n\n<b>{GROUP_LINK}</b>"
+
     sent_video = await client.send_video(
         chat_id=chat_id,
         video=target_video["file_id"],
-        caption=target_video["caption"] or f"<b>{safe_index + 1} / {total}</b>",
+        caption=caption_text,
         reply_markup=keyboard
     )
     asyncio.create_task(auto_delete_messages(client, chat_id, [sent_video.id], AUTO_DELETE_SECONDS))
@@ -143,23 +151,24 @@ async def trigger_start_callback(client, callback_query):
     chat_id = callback_query.message.chat.id
     await callback_query.answer("/start")
     await client.send_message(chat_id=chat_id, text="<b>/start</b>", protect_content=True)
-    await send_share_open_card(client, chat_id)
     if stored_videos:
         await send_video_slide(client, chat_id=chat_id, index=0)
+    await send_share_open_card(client, chat_id)
 
 
 @app.on_callback_query(filters.regex("^open_gift$"))
 async def open_gift_callback(client, callback_query):
     chat_id = callback_query.message.chat.id
     await callback_query.answer("🎁", show_alert=False)
-    await send_video_slide(client, chat_id=chat_id, index=0)
+    await send_video_slide(client, chat_id=chat_id, index=0, include_share=True)
 
 
 @app.on_callback_query(filters.regex("^vid_(\\d+)$"))
 async def video_nav_callback(client, callback_query):
     index = int(callback_query.matches[0].group(1))
     chat_id = callback_query.message.chat.id
-    await callback_query.answer()
+    await callback_query.answer(f"⏳ {NAV_DELAY_SECONDS} چرکە چاوەڕێ بە...", show_alert=False)
+    await asyncio.sleep(NAV_DELAY_SECONDS)
     await send_video_slide(client, chat_id=chat_id, index=index, edit_msg=callback_query.message)
 
 
@@ -196,9 +205,9 @@ async def clear_videos_cmd(client, message):
 
 @app.on_message(filters.command("start") & filters.private)
 async def start_cmd(client, message):
-    await send_share_open_card(client, message.chat.id)
     if stored_videos:
         await send_video_slide(client, chat_id=message.chat.id, index=0)
+    await send_share_open_card(client, message.chat.id)
 
 
 @app.on_message(filters.private & ~filters.command(["start", "del", "clear_videos"]))
@@ -218,4 +227,4 @@ async def handle_private_content(client, message):
 
 
 app.run()
-        
+    
