@@ -13,7 +13,6 @@ GROUP_ID = -1005657175548
 GROUP_LINK = "https://t.me/+RR1IUYyJ7kMwMWZi"
 ADMIN_ID = 8734106005
 AUTO_DELETE_SECONDS = 30
-NAV_DELAY_SECONDS = 7
 DATA_FILE = "videos_data.json"
 
 app = Client(
@@ -150,8 +149,7 @@ async def trigger_start_callback(client, callback_query):
 async def video_nav_callback(client, callback_query):
     index = int(callback_query.matches[0].group(1))
     chat_id = callback_query.message.chat.id
-    await callback_query.answer(f"⏳ {NAV_DELAY_SECONDS} چرکە چاوەڕێ بە...", show_alert=False)
-    await asyncio.sleep(NAV_DELAY_SECONDS)
+    await callback_query.answer()
     await send_video_slide(client, chat_id=chat_id, index=index, edit_msg=callback_query.message)
 
 
@@ -188,26 +186,5 @@ async def clear_videos_cmd(client, message):
 
 @app.on_message(filters.command("start") & filters.private)
 async def start_cmd(client, message):
-    if stored_videos:
-        await send_video_slide(client, chat_id=message.chat.id, index=0)
-    await send_share_open_card(client, message.chat.id)
-
-
-@app.on_message(filters.private & ~filters.command(["start", "del", "clear_videos"]))
-async def handle_private_content(client, message):
-    user_id = message.from_user.id if message.from_user else None
-    if message.video and user_id == ADMIN_ID:
-        stored_videos.append({
-            "file_id": message.video.file_id,
-            "caption": message.caption or f"<b>{len(stored_videos) + 1}</b>"
-        })
-        save_videos(stored_videos)
-        await client.send_message(
-            chat_id=message.chat.id,
-            text=f"<b>✅ ڤیدیۆ زیاد کرا (کۆی گشتی: {len(stored_videos)}).</b>",
-            protect_content=True
-        )
-
-
-app.run()
-    
+    if stored_
+                              
