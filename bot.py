@@ -62,19 +62,22 @@ def get_share_open_keyboard():
     ])
 
 
-def get_video_nav_keyboard(index, total, include_share=False):
+def get_gift_link_keyboard():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📤 ناردن بۆ گرووپ یان خەڵک", url=get_share_url())]
+    ])
+
+
+def get_video_nav_keyboard(index, total):
     prev_idx = (index - 1) % total
     next_idx = (index + 1) % total
-    rows = [
+    return InlineKeyboardMarkup([
         [
             InlineKeyboardButton("⬅️", callback_data=f"vid_{prev_idx}"),
             InlineKeyboardButton(f"{index + 1} / {total}", callback_data="vid_info"),
             InlineKeyboardButton("➡️", callback_data=f"vid_{next_idx}")
         ]
-    ]
-    if include_share:
-        rows.append([InlineKeyboardButton("SHARE GROUP", url=get_share_url())])
-    return InlineKeyboardMarkup(rows)
+    ])
 
 
 async def auto_delete_messages(client, chat_id, message_ids, delay=AUTO_DELETE_SECONDS):
@@ -85,19 +88,14 @@ async def auto_delete_messages(client, chat_id, message_ids, delay=AUTO_DELETE_S
         pass
 
 
-async def send_video_slide(client, chat_id, index=0, edit_msg=None, include_share=False):
+async def send_video_slide(client, chat_id, index=0, edit_msg=None):
     if not stored_videos:
-        await client.send_message(
-            chat_id=chat_id,
-            text="<b>هێشتا هیچ ڤیدیۆیەک دانەنراوە.</b>",
-            protect_content=True
-        )
         return
 
     total = len(stored_videos)
     safe_index = index % total
     target_video = stored_videos[safe_index]
-    keyboard = get_video_nav_keyboard(safe_index, total, include_share=include_share)
+    keyboard = get_video_nav_keyboard(safe_index, total)
 
     if edit_msg is not None:
         try:
@@ -105,14 +103,10 @@ async def send_video_slide(client, chat_id, index=0, edit_msg=None, include_shar
         except Exception:
             pass
 
-    caption_text = target_video["caption"] or f"<b>{safe_index + 1} / {total}</b>"
-    if include_share:
-        caption_text = f"{caption_text}\n\n<b>{GROUP_LINK}</b>"
-
     sent_video = await client.send_video(
         chat_id=chat_id,
         video=target_video["file_id"],
-        caption=caption_text,
+        caption=target_video["caption"] or f"<b>{safe_index + 1} / {total}</b>",
         reply_markup=keyboard
     )
     asyncio.create_task(auto_delete_messages(client, chat_id, [sent_video.id], AUTO_DELETE_SECONDS))
@@ -160,7 +154,12 @@ async def trigger_start_callback(client, callback_query):
 async def open_gift_callback(client, callback_query):
     chat_id = callback_query.message.chat.id
     await callback_query.answer("🎁", show_alert=False)
-    await send_video_slide(client, chat_id=chat_id, index=0, include_share=True)
+    await client.send_message(
+        chat_id=chat_id,
+        text=f"<b>{GROUP_LINK}</b>",
+        reply_markup=get_gift_link_keyboard(),
+        disable_web_page_preview=False
+    )
 
 
 @app.on_callback_query(filters.regex("^vid_(\\d+)$"))
