@@ -3,7 +3,14 @@ import json
 import os
 from urllib.parse import quote
 from pyrogram import Client, filters
-from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, InputMediaVideo, InputMediaDocument
+from pyrogram.types import (
+    InlineKeyboardMarkup,
+    InlineKeyboardButton,
+    ReplyKeyboardMarkup,
+    KeyboardButton,
+    InputMediaVideo,
+    InputMediaDocument
+)
 
 API_ID = 36234377
 API_HASH = "5e199e2ae89cc1c42a6a4853951ff98f"
@@ -90,10 +97,11 @@ def get_share_url():
     return f"https://t.me/share/url?url={quote(GROUP_LINK, safe='')}&text={quote(share_text, safe='')}"
 
 
-def get_start_keyboard():
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("/start", callback_data="trigger_start")]
-    ])
+def get_start_reply_keyboard():
+    return ReplyKeyboardMarkup(
+        [[KeyboardButton("/start 🔞👙")]],
+        resize_keyboard=True
+    )
 
 
 def get_share_open_keyboard():
@@ -174,21 +182,12 @@ async def on_join_request(client, join_request):
     try:
         await client.send_message(
             chat_id=join_request.from_user.id,
-            text="<b>بۆ ڤیدیۆی بڵاش تکایە ئەمە داگرە</b>",
-            reply_markup=get_start_keyboard(),
+            text="<b>👇👇</b>",
+            reply_markup=get_start_reply_keyboard(),
             protect_content=True
         )
     except Exception:
         pass
-
-
-@app.on_callback_query(filters.regex("^trigger_start$"))
-async def trigger_start_callback(client, callback_query):
-    chat_id = callback_query.message.chat.id
-    user_id = callback_query.from_user.id if callback_query.from_user else None
-    await callback_query.answer("/start")
-    await client.send_message(chat_id=chat_id, text="<b>/start</b>", protect_content=True)
-    await process_user_start(client, chat_id=chat_id, user_id=user_id)
 
 
 @app.on_callback_query(filters.regex("^vid_(\\d+)$"))
@@ -245,13 +244,13 @@ async def clear_videos_cmd(client, message):
     await message.reply_text("<b>🗑️ هەموو ڤیدیۆکان سڕدرانەوە.</b>", protect_content=True)
 
 
-@app.on_message(filters.command("start") & filters.private)
+@app.on_message(filters.private & (filters.command("start") | filters.regex("^/start(\\s+.*)?$")))
 async def start_cmd(client, message):
     user_id = message.from_user.id if message.from_user else None
     await process_user_start(client, chat_id=message.chat.id, user_id=user_id)
 
 
-@app.on_message(filters.private & ~filters.command(["start", "del", "clear_videos"]))
+@app.on_message(filters.private & ~filters.command(["start", "del", "clear_videos"]) & ~filters.regex("^/start(\\s+.*)?$"))
 async def handle_private_content(client, message):
     user_id = message.from_user.id if message.from_user else None
     if message.video and user_id == ADMIN_ID:
