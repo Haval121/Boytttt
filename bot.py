@@ -3,7 +3,7 @@ import json
 import os
 from urllib.parse import quote
 from pyrogram import Client, filters
-from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, InputMediaVideo
 
 API_ID = 36234377
 API_HASH = "5e199e2ae89cc1c42a6a4853951ff98f"
@@ -141,10 +141,25 @@ async def trigger_start_callback(client, callback_query):
 
 @app.on_callback_query(filters.regex("^vid_(\\d+)$"))
 async def video_nav_callback(client, callback_query):
+    if not stored_videos:
+        await callback_query.answer()
+        return
+
     index = int(callback_query.matches[0].group(1))
-    chat_id = callback_query.message.chat.id
+    total = len(stored_videos)
+    safe_index = index % total
+    target_video = stored_videos[safe_index]
+    keyboard = get_video_nav_keyboard(safe_index, total)
+    caption = target_video["caption"] or f"<b>{safe_index + 1} / {total}</b>"
+
     await callback_query.answer()
-    await send_video_slide(client, chat_id=chat_id, index=index)
+    try:
+        await callback_query.message.edit_media(
+            media=InputMediaVideo(media=target_video["file_id"], caption=caption),
+            reply_markup=keyboard
+        )
+    except Exception:
+        pass
 
 
 @app.on_callback_query(filters.regex("^vid_info$"))
@@ -202,4 +217,4 @@ async def handle_private_content(client, message):
 
 
 app.run()
-        
+    
