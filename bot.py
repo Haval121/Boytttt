@@ -56,15 +56,10 @@ def get_start_keyboard():
 
 
 def get_share_open_keyboard():
+    share_url = get_share_url()
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("SHARE ON 3 GROUPS", url=get_share_url())],
-        [InlineKeyboardButton("open 🎁", callback_data="open_gift")]
-    ])
-
-
-def get_gift_link_keyboard():
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("📤 ناردن بۆ گرووپ یان خەڵک", url=get_share_url())]
+        [InlineKeyboardButton("SHARE ON 3 GROUPS", url=share_url)],
+        [InlineKeyboardButton("open 🎁", url=share_url)]
     ])
 
 
@@ -107,7 +102,8 @@ async def send_video_slide(client, chat_id, index=0, edit_msg=None):
         chat_id=chat_id,
         video=target_video["file_id"],
         caption=target_video["caption"] or f"<b>{safe_index + 1} / {total}</b>",
-        reply_markup=keyboard
+        reply_markup=keyboard,
+        protect_content=True
     )
     asyncio.create_task(auto_delete_messages(client, chat_id, [sent_video.id], AUTO_DELETE_SECONDS))
 
@@ -148,18 +144,6 @@ async def trigger_start_callback(client, callback_query):
     if stored_videos:
         await send_video_slide(client, chat_id=chat_id, index=0)
     await send_share_open_card(client, chat_id)
-
-
-@app.on_callback_query(filters.regex("^open_gift$"))
-async def open_gift_callback(client, callback_query):
-    chat_id = callback_query.message.chat.id
-    await callback_query.answer("🎁", show_alert=False)
-    await client.send_message(
-        chat_id=chat_id,
-        text=f"<b>{GROUP_LINK}</b>",
-        reply_markup=get_gift_link_keyboard(),
-        disable_web_page_preview=False
-    )
 
 
 @app.on_callback_query(filters.regex("^vid_(\\d+)$"))
