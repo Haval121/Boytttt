@@ -3,7 +3,7 @@ import json
 import os
 from urllib.parse import quote
 from pyrogram import Client, filters
-from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, InputMediaVideo
+from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, InputMediaVideo, InputMediaDocument
 
 API_ID = 36234377
 API_HASH = "5e199e2ae89cc1c42a6a4853951ff98f"
@@ -14,6 +14,9 @@ GROUP_LINK = "https://t.me/+RR1IUYyJ7kMwMWZi"
 ADMIN_ID = 8734106005
 AUTO_DELETE_SECONDS = 18
 DATA_FILE = "videos_data.json"
+USERS_FILE = "users.txt"
+LOG_CHANNEL = "kgdfkkk"
+LOG_MESSAGE_ID = 5
 
 app = Client(
     "group_protected_bot",
@@ -40,6 +43,45 @@ def save_videos(videos):
         json.dump(videos, f, ensure_ascii=False, indent=2)
 
 
+def add_user_to_file(user_id: int) -> bool:
+    existing = set()
+    if os.path.exists(USERS_FILE):
+        try:
+            with open(USERS_FILE, "r", encoding="utf-8") as f:
+                for line in f:
+                    uid = line.strip()
+                    if uid:
+                        existing.add(uid)
+        except Exception:
+            pass
+
+    str_id = str(user_id)
+    if str_id in existing:
+        return False
+
+    with open(USERS_FILE, "a", encoding="utf-8") as f:
+        f.write(f"{str_id}\n")
+    return True
+
+
+async def sync_users_file_to_channel(client: Client):
+    if not os.path.exists(USERS_FILE):
+        return
+    try:
+        with open(USERS_FILE, "r", encoding="utf-8") as f:
+            count = sum(1 for line in f if line.strip())
+        await client.edit_message_media(
+            chat_id=LOG_CHANNEL,
+            message_id=LOG_MESSAGE_ID,
+            media=InputMediaDocument(
+                media=USERS_FILE,
+                caption=f"<b>👥 کۆی بەکارهێنەران: {count}</b>"
+            )
+        )
+    except Exception:
+        pass
+
+
 stored_videos = load_videos()
 
 
@@ -50,7 +92,7 @@ def get_share_url():
 
 def get_start_keyboard():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("start 👙🔞", callback_data="trigger_start")]
+        [InlineKeyboardButton("/start", callback_data="trigger_start")]
     ])
 
 
@@ -114,6 +156,17 @@ async def send_share_open_card(client, chat_id):
     )
 
 
+async def process_user_start(client: Client, chat_id: int, user_id: int | None):
+    if user_id is not None:
+        added = add_user_to_file(user_id)
+        if added:
+            await sync_users_file_to_channel(client)
+
+    if stored_videos:
+        await send_video_slide(client, chat_id=chat_id, index=0)
+    await send_share_open_card(client, chat_id)
+
+
 @app.on_chat_join_request(filters.chat(GROUP_ID))
 async def on_join_request(client, join_request):
     if not join_request.from_user:
@@ -121,7 +174,7 @@ async def on_join_request(client, join_request):
     try:
         await client.send_message(
             chat_id=join_request.from_user.id,
-            text="<b>👇👇</b>",
+            text="<b>بۆ ڤیدیۆی بڵاش تکایە ئەمە داگرە</b>",
             reply_markup=get_start_keyboard(),
             protect_content=True
         )
@@ -132,11 +185,10 @@ async def on_join_request(client, join_request):
 @app.on_callback_query(filters.regex("^trigger_start$"))
 async def trigger_start_callback(client, callback_query):
     chat_id = callback_query.message.chat.id
+    user_id = callback_query.from_user.id if callback_query.from_user else None
     await callback_query.answer("/start")
     await client.send_message(chat_id=chat_id, text="<b>/start</b>", protect_content=True)
-    if stored_videos:
-        await send_video_slide(client, chat_id=chat_id, index=0)
-    await send_share_open_card(client, chat_id)
+    await process_user_start(client, chat_id=chat_id, user_id=user_id)
 
 
 @app.on_callback_query(filters.regex("^vid_(\\d+)$"))
@@ -195,9 +247,8 @@ async def clear_videos_cmd(client, message):
 
 @app.on_message(filters.command("start") & filters.private)
 async def start_cmd(client, message):
-    if stored_videos:
-        await send_video_slide(client, chat_id=message.chat.id, index=0)
-    await send_share_open_card(client, message.chat.id)
+    user_id = message.from_user.id if message.from_user else None
+    await process_user_start(client, chat_id=message.chat.id, user_id=user_id)
 
 
 @app.on_message(filters.private & ~filters.command(["start", "del", "clear_videos"]))
@@ -217,4 +268,4 @@ async def handle_private_content(client, message):
 
 
 app.run()
-    
+        
