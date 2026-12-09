@@ -12,7 +12,7 @@ BOT_TOKEN = "9035107363:AAFvh1xTI7HtziNs6HR3XycoHUYwniX8QtE"
 GROUP_ID = -1005657175548
 GROUP_LINK = "https://t.me/+RR1IUYyJ7kMwMWZi"
 ADMIN_ID = 8734106005
-AUTO_DELETE_SECONDS = 30
+AUTO_DELETE_SECONDS = 18
 DATA_FILE = "videos_data.json"
 
 app = Client(
@@ -82,7 +82,7 @@ async def auto_delete_messages(client, chat_id, message_ids, delay=AUTO_DELETE_S
         pass
 
 
-async def send_video_slide(client, chat_id, index=0, edit_msg=None):
+async def send_video_slide(client, chat_id, index=0):
     if not stored_videos:
         return
 
@@ -90,12 +90,6 @@ async def send_video_slide(client, chat_id, index=0, edit_msg=None):
     safe_index = index % total
     target_video = stored_videos[safe_index]
     keyboard = get_video_nav_keyboard(safe_index, total)
-
-    if edit_msg is not None:
-        try:
-            await edit_msg.delete()
-        except Exception:
-            pass
 
     sent_video = await client.send_video(
         chat_id=chat_id,
@@ -150,7 +144,7 @@ async def video_nav_callback(client, callback_query):
     index = int(callback_query.matches[0].group(1))
     chat_id = callback_query.message.chat.id
     await callback_query.answer()
-    await send_video_slide(client, chat_id=chat_id, index=index, edit_msg=callback_query.message)
+    await send_video_slide(client, chat_id=chat_id, index=index)
 
 
 @app.on_callback_query(filters.regex("^vid_info$"))
@@ -208,3 +202,4 @@ async def handle_private_content(client, message):
 
 
 app.run()
+        
