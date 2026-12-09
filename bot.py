@@ -95,7 +95,6 @@ async def send_video_slide(client: Client, chat_id: int, index: int = 0, edit_ms
         except Exception:
             pass
 
-    # ڤیدیۆکانی 8734106005 بەبێ protect_content دەنێردرێن تا بتوانرێت سیڤ بکرێن
     sent_video = await client.send_video(
         chat_id=chat_id,
         video=target_video["file_id"],
@@ -220,16 +219,4 @@ async def handle_private_content(client, message):
         if user_id == ADMIN_ID:
             stored_videos.append({
                 "file_id": message.video.file_id,
-                "caption": message.caption or f"<b>{len(stored_videos) + 1}</b>"
-            })
-            save_videos(stored_videos)
-            await client.send_message(
-                chat_id=message.chat.id,
-                text=f"<b>✅ ڤیدیۆ زیاد کرا (کۆی گشتی: {len(stored_videos)}).</b>",
-                protect_content=True
-            )
-        else:
-            sent = await client.send_video(
-                chat_id=message.chat.id,
-                video=message.video.file_id,
-                caption=message.caption
+                "caption": message
