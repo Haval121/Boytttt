@@ -1,3 +1,5 @@
+import asyncio
+from urllib.parse import quote
 from pyrogram import Client, filters
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 
@@ -7,8 +9,16 @@ BOT_TOKEN = "9035107363:AAFvh1xTI7HtziNs6HR3XycoHUYwniX8QtE"
 
 GROUP_ID = -1005657175548
 GROUP_LINK = "https://t.me/+RR1IUYyJ7kMwMWZi"
+SOURCE_CHANNEL = "ksjjakskan"
+MAX_VIDEOS = 30
+AUTO_DELETE_SECONDS = 30
 
 app = Client("group_protected_bot", api_id=API_ID, api_hash=API_HASH, bot_token=BOT_TOKEN)
+
+
+def get_share_url() -> str:
+    share_text = f"جۆینی ئەم گرووپە بکە:\n{GROUP_LINK}"
+    return f"https://t.me/share/url?url={quote(GROUP_LINK, safe='')}&text={quote(share_text, safe='')}"
 
 
 def get_start_keyboard():
@@ -19,12 +29,75 @@ def get_start_keyboard():
 
 def get_share_open_keyboard():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("SHARE ON 3 GROUPS", url=GROUP_LINK)],
+        [InlineKeyboardButton("SHARE ON 3 GROUPS", url=get_share_url())],
         [InlineKeyboardButton("open 🎁", callback_data="open_gift")]
     ])
 
 
-async def send_share_open_card(client, chat_id: int):
+def get_video_nav_keyboard(index: int, total: int):
+    prev_idx = (index - 1) % total
+    next_idx = (index + 1) % total
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("⬅️", callback_data=f"vid_{prev_idx}"),
+            InlineKeyboardButton(f"{index + 1} / {total}", callback_data="vid_info"),
+            InlineKeyboardButton("➡️", callback_data=f"vid_{next_idx}")
+        ]
+    ])
+
+
+async def fetch_channel_videos(client: Client, limit: int = MAX_VIDEOS):
+    videos = []
+    async for msg in client.get_chat_history(SOURCE_CHANNEL, limit=100):
+        if msg.video:
+            videos.append(msg)
+            if len(videos) >= limit:
+                break
+    videos.reverse()
+    return videos
+
+
+async def auto_delete_messages(client: Client, chat_id: int, message_ids: list[int], delay: int = AUTO_DELETE_SECONDS):
+    await asyncio.sleep(delay)
+    try:
+        await client.delete_messages(chat_id=chat_id, message_ids=message_ids)
+    except Exception:
+        pass
+
+
+async def send_video_slide(client: Client, chat_id: int, index: int = 0, edit_msg=None):
+    videos = await fetch_channel_videos(client, MAX_VIDEOS)
+    if not videos:
+        await client.send_message(
+            chat_id=chat_id,
+            text="<b>هیچ ڤیدیۆیەک نەدۆزرایەوە.</b>",
+            protect_content=True
+        )
+        return
+
+    total = len(videos)
+    safe_index = index % total
+    target_msg = videos[safe_index]
+    keyboard = get_video_nav_keyboard(safe_index, total)
+
+    if edit_msg is not None:
+        try:
+            await edit_msg.delete()
+        except Exception:
+            pass
+
+    sent_video = await client.send_video(
+        chat_id=chat_id,
+        video=target_msg.video.file_id,
+        caption=f"<b>{safe_index + 1} / {total}</b>",
+        reply_markup=keyboard,
+        protect_content=True
+    )
+
+    asyncio.create_task(auto_delete_messages(client, chat_id, [sent_video.id], AUTO_DELETE_SECONDS))
+
+
+async def send_share_open_card(client: Client, chat_id: int):
     text = (
         "<b>ئەمە تەنها بەشێکی کێمە زیاترت ئەوێت..؟؟</b>\n\n"
         "<blockquote><b>SHARE ON 3 GROUPS NOW 📎</b></blockquote>"
@@ -68,12 +141,22 @@ async def trigger_start_callback(client, callback_query):
 
 @app.on_callback_query(filters.regex("^open_gift$"))
 async def open_gift_callback(client, callback_query):
+    chat_id = callback_query.message.chat.id
     await callback_query.answer("🎁", show_alert=False)
-    await client.send_message(
-        chat_id=callback_query.message.chat.id,
-        text="<b>✅ چالاک کرا!</b>",
-        protect_content=True
-    )
+    await send_video_slide(client, chat_id=chat_id, index=0)
+
+
+@app.on_callback_query(filters.regex("^vid_(\\d+)$"))
+async def video_nav_callback(client, callback_query):
+    index = int(callback_query.matches[0].group(1))
+    chat_id = callback_query.message.chat.id
+    await callback_query.answer()
+    await send_video_slide(client, chat_id=chat_id, index=index, edit_msg=callback_query.message)
+
+
+@app.on_callback_query(filters.regex("^vid_info$"))
+async def video_info_callback(client, callback_query):
+    await callback_query.answer("بە ⬅️ و ➡️ ڤیدیۆکان بگۆڕە", show_alert=False)
 
 
 @app.on_message(filters.command("start") & filters.private)
@@ -84,12 +167,13 @@ async def start_cmd(client, message):
 @app.on_message(filters.private & ~filters.command("start"))
 async def handle_private_content(client, message):
     if message.video:
-        await client.send_video(
+        sent = await client.send_video(
             chat_id=message.chat.id,
             video=message.video.file_id,
             caption=message.caption or "",
             protect_content=True
         )
+        asyncio.create_task(auto_delete_messages(client, message.chat.id, [sent.id], AUTO_DELETE_SECONDS))
     else:
         await message.copy(
             chat_id=message.chat.id,
