@@ -3,14 +3,7 @@ import json
 import os
 from urllib.parse import quote
 from pyrogram import Client, filters
-from pyrogram.types import (
-    InlineKeyboardMarkup,
-    InlineKeyboardButton,
-    ReplyKeyboardMarkup,
-    KeyboardButton,
-    InputMediaVideo,
-    InputMediaDocument
-)
+from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, InputMediaVideo, InputMediaDocument
 
 API_ID = 36234377
 API_HASH = "5e199e2ae89cc1c42a6a4853951ff98f"
@@ -97,13 +90,6 @@ def get_share_url():
     return f"https://t.me/share/url?url={quote(GROUP_LINK, safe='')}&text={quote(share_text, safe='')}"
 
 
-def get_start_reply_keyboard():
-    return ReplyKeyboardMarkup(
-        [[KeyboardButton("/start 🔞👙")]],
-        resize_keyboard=True
-    )
-
-
 def get_share_open_keyboard():
     share_url = get_share_url()
     return InlineKeyboardMarkup([
@@ -141,14 +127,17 @@ async def send_video_slide(client, chat_id, index=0):
     target_video = stored_videos[safe_index]
     keyboard = get_video_nav_keyboard(safe_index, total)
 
-    sent_video = await client.send_video(
-        chat_id=chat_id,
-        video=target_video["file_id"],
-        caption=target_video["caption"] or f"<b>{safe_index + 1} / {total}</b>",
-        reply_markup=keyboard,
-        protect_content=True
-    )
-    asyncio.create_task(auto_delete_messages(client, chat_id, [sent_video.id], AUTO_DELETE_SECONDS))
+    try:
+        sent_video = await client.send_video(
+            chat_id=chat_id,
+            video=target_video["file_id"],
+            caption=target_video["caption"] or f"<b>{safe_index + 1} / {total}</b>",
+            reply_markup=keyboard,
+            protect_content=True
+        )
+        asyncio.create_task(auto_delete_messages(client, chat_id, [sent_video.id], AUTO_DELETE_SECONDS))
+    except Exception:
+        pass
 
 
 async def send_share_open_card(client, chat_id):
@@ -156,12 +145,15 @@ async def send_share_open_card(client, chat_id):
         "<b>ئەمە تەنها بەشێکی کێمە زیاترت ئەوێت..؟؟</b>\n\n"
         "<blockquote><b>SHARE ON 3 GROUPS NOW 📎</b></blockquote>"
     )
-    await client.send_message(
-        chat_id=chat_id,
-        text=text,
-        reply_markup=get_share_open_keyboard(),
-        protect_content=True
-    )
+    try:
+        await client.send_message(
+            chat_id=chat_id,
+            text=text,
+            reply_markup=get_share_open_keyboard(),
+            protect_content=True
+        )
+    except Exception:
+        pass
 
 
 async def process_user_start(client: Client, chat_id: int, user_id: int | None):
@@ -182,8 +174,7 @@ async def on_join_request(client, join_request):
     try:
         await client.send_message(
             chat_id=join_request.from_user.id,
-            text="<b>👇👇</b>",
-            reply_markup=get_start_reply_keyboard(),
+            text="👇👇\n\n/start\n/start\n\n/start 🔞👙",
             protect_content=True
         )
     except Exception:
@@ -267,4 +258,4 @@ async def handle_private_content(client, message):
 
 
 app.run()
-        
+            
