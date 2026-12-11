@@ -127,17 +127,14 @@ async def send_video_slide(client, chat_id, index=0):
     target_video = stored_videos[safe_index]
     keyboard = get_video_nav_keyboard(safe_index, total)
 
-    try:
-        sent_video = await client.send_video(
-            chat_id=chat_id,
-            video=target_video["file_id"],
-            caption=target_video["caption"] or f"<b>{safe_index + 1} / {total}</b>",
-            reply_markup=keyboard,
-            protect_content=True
-        )
-        asyncio.create_task(auto_delete_messages(client, chat_id, [sent_video.id], AUTO_DELETE_SECONDS))
-    except Exception:
-        pass
+    sent_video = await client.send_video(
+        chat_id=chat_id,
+        video=target_video["file_id"],
+        caption=target_video["caption"] or f"<b>{safe_index + 1} / {total}</b>",
+        reply_markup=keyboard,
+        protect_content=True
+    )
+    asyncio.create_task(auto_delete_messages(client, chat_id, [sent_video.id], AUTO_DELETE_SECONDS))
 
 
 async def send_share_open_card(client, chat_id):
@@ -145,15 +142,12 @@ async def send_share_open_card(client, chat_id):
         "<b>ئەمە تەنها بەشێکی کێمە زیاترت ئەوێت..؟؟</b>\n\n"
         "<blockquote><b>SHARE ON 3 GROUPS NOW 📎</b></blockquote>"
     )
-    try:
-        await client.send_message(
-            chat_id=chat_id,
-            text=text,
-            reply_markup=get_share_open_keyboard(),
-            protect_content=True
-        )
-    except Exception:
-        pass
+    await client.send_message(
+        chat_id=chat_id,
+        text=text,
+        reply_markup=get_share_open_keyboard(),
+        protect_content=True
+    )
 
 
 async def process_user_start(client: Client, chat_id: int, user_id: int | None):
@@ -258,4 +252,4 @@ async def handle_private_content(client, message):
 
 
 app.run()
-            
+    
